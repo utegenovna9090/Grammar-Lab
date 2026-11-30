@@ -89,6 +89,8 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:0 16px 24px}
 .pc{padding:6px 14px;margin:4px;border-radius:10px;border:2px solid var(--ink);background:#fff;font-weight:700;font-size:17px}
 .pc:hover{background:#eef3ff}
 .slot{min-height:56px;border:2px dashed var(--line);border-radius:12px;padding:6px;background:#f8fbff;margin-bottom:10px}
+.warn{background:#fff4d6;border:1px solid var(--amb);color:#7a4b00;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;margin:10px 0}
+.vio{color:var(--bad);font-weight:700}
 textarea{width:100%;padding:10px;border-radius:10px;border:2px solid var(--line);font:12px/1.4 monospace}
 @media(max-width:820px){
  #burger{display:block}
@@ -128,13 +130,14 @@ textarea{width:100%;padding:10px;border-radius:10px;border:2px solid var(--line)
 var $=function(s){return document.querySelector(s)};
 var TP=3098729587; /* мұғалім құпиясөзінің хэші */
 function hs(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
-function def(){return{id:"",name:"",grp:"",pts:0,read:[],rows:[],tr:[],ans:{},done:{},bd:[],upd:0}}
+function def(){return{id:"",name:"",grp:"",pts:0,read:[],rows:[],tr:[],ans:{},done:{},bd:[],viol:[],act:null,upd:0}}
 var S=def(),R={},TEACHER=false;
 try{R=JSON.parse(localStorage.getItem("gl_roster"))||{}}catch(e){R={}}
 function persist(){try{localStorage.setItem("gl_roster",JSON.stringify(R))}catch(e){}}
 var SYNC="https://script.google.com/macros/s/AKfycbzHI8lOFSQt-ltZ-qziprHJEIo2oXzhllXGP9HbqOVoCI98mhZaz9eyDm3u_yJoKfj4/exec";/* Google Apps Script сілтемесі (apps-script.gs нұсқаулығын қара) */
 var TPW="",syncT=0;
-function push(){if(!SYNC||!S.id)return;clearTimeout(syncT);syncT=setTimeout(function(){try{fetch(SYNC,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({act:"put",s:S})}).catch(function(){})}catch(e){}},800)}
+function send(){try{fetch(SYNC,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({act:"put",s:S})}).catch(function(){})}catch(e){}}
+function push(now){if(!SYNC||!S.id)return;clearTimeout(syncT);if(now)send();else syncT=setTimeout(send,800)}
 function pull(){if(!SYNC||!TEACHER)return;fetch(SYNC+"?key="+encodeURIComponent(TPW)).then(function(r){return r.json()}).then(function(d){if(!d.ok){toast("Серверден оқу мүмкін болмады");return}d.list.forEach(function(o){o=Object.assign(def(),o);if(!R[o.id]||(R[o.id].upd||0)<=(o.upd||0))R[o.id]=o});persist();if(UI.v==="teacher")render();toast("Тізім жаңартылды")}).catch(function(){toast("Интернет немесе сервер қатесі")})}
 function save(){if(!S.id)return;S.upd=Date.now();R[S.id]=S;persist();push()}
 var UI={v:"home",les:0,row:-1,tr:0,pool:[],sel:[],res:"",hint:false,Q:null};
@@ -260,14 +263,26 @@ function doReg(){var n=$("#rn").value.trim().replace(/\s+/g," "),g=$("#rg").valu
  if(g.length<2){$("#re").textContent="Оқитын тобыңды көрсет.";return}
  var id=(n+"|"+g).toLowerCase();S=R[id]?Object.assign(def(),R[id]):def();S.id=id;S.name=n;S.grp=g;save();
  try{localStorage.setItem("gl_last",JSON.stringify({n:n,g:g}))}catch(e){}
- closeM();UI.v="home";UI.Q=null;initTr();render()}
+ closeM();UI.v="home";UI.Q=null;initTr();render();if(S.act)annul(true)}
 function showTeacher(){showM('<h2>Мұғалім кіруі</h2><label for="tp">Құпиясөз</label><input type="password" id="tp" autocomplete="off"><p id="te" style="color:var(--bad);min-height:24px"></p><button class="btn" data-a="tpass">Кіру</button> <button class="btn alt sm" data-a="mclose">Болдырмау</button>');setTimeout(function(){$("#tp").focus()},50)}
-function csv(){var rows=[["Аты-жөні","Топ","Ұпай","Прогресс %","Теория","Тест 1","Тест 2","Тест 3","Тест 4","Соңғы кіру"]];
- Object.keys(R).forEach(function(k){var s=Object.assign(def(),R[k]);rows.push([s.name,s.grp,s.pts,progress(s),s.read.length+"/3"].concat(["a","b","c","d"].map(function(x){return s.done[x]!==undefined?s.done[x]:""}),[s.upd?new Date(s.upd).toLocaleString("kk-KZ"):""]))});
+function csv(){var rows=[["Аты-жөні","Топ","Ұпай","Прогресс %","Теория","Тест 1","Тест 2","Тест 3","Тест 4","Бұзушылық","Соңғы кіру"]];
+ Object.keys(R).forEach(function(k){var s=Object.assign(def(),R[k]);rows.push([s.name,s.grp,s.pts,progress(s),s.read.length+"/3"].concat(["a","b","c","d"].map(function(x){return s.done[x]!==undefined?s.done[x]:""}),[s.viol.length,s.upd?new Date(s.upd).toLocaleString("kk-KZ"):""]))});
  var t="\ufeff"+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(";")}).join("\r\n");
  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv;charset=utf-8"}));a.download="grammar-lab-results.csv";document.body.appendChild(a);a.click();a.remove()}
 function imp(){var v=$("#ic").value.trim();if(!v)return toast("Кодты қойыңыз");
  try{var o=JSON.parse(decodeURIComponent(escape(atob(v))));if(!o.id||!o.name)throw 0;o=Object.assign(def(),o);if(!R[o.id]||(R[o.id].upd||0)<=(o.upd||0))R[o.id]=o;persist();toast("Қосылды: "+o.name);render()}catch(x){toast("Код дұрыс емес")}}
+
+/* ---------- ANTI-CHEAT ---------- */
+var RULES='<h2>⚠️ Тест ережесі</h2><p>Тест кезінде <b>басқа терезеге, бетке немесе қосымшаға өтуге болмайды</b>.</p><p>Егер басқа терезе ашсаң, бетті жаңартсаң немесе жапсаң:</p><p>• тест <b>бірден жабылады</b>;<br>• осы тесттің нәтижесі <b>0%</b> болып жойылады;<br>• осы әрекетте жинаған ұпайлар алынып тасталады;<br>• бұзушылық мұғалім панелінде көрсетіледі.</p>';
+function endAct(){if(S.act){S.act=null;save()}}
+function annul(old){var a=S.act;if(!a||(!old&&!UI.Q))return;
+ a.a.forEach(function(k){delete S.ans[k]});S.pts=a.p0;S.done[a.id]=0;S.viol.push({k:a.id,t:Date.now()});S.act=null;
+ S.bd=S.bd.filter(function(i){return BD[i][3]()});UI.Q=null;UI.v="practice";
+ if(S.id){S.upd=Date.now();R[S.id]=S;persist();push(true)}hud();render();
+ showM('<div class="big" style="text-align:center">⛔</div><h2>Тест жабылды</h2><p>'+(old?"Алдыңғы тест аяқталмай тасталды (бет жаңартылды немесе жабылды).":"Тест кезінде басқа терезеге немесе қосымшаға өттің.")+'</p><p>«<b>'+QZ[a.id].n+'</b>» тестінің нәтижесі <b class="vio">жойылды (0%)</b>, осы әрекеттегі ұпайлар алынды. Бұл туралы мұғалімге хабарланады.</p><button class="btn" data-a="mclose">Түсіндім</button>')}
+document.addEventListener("visibilitychange",function(){if(document.hidden)annul()});
+window.addEventListener("blur",function(){annul()});
+window.addEventListener("pagehide",function(){annul()});
 
 /* ---------- VIEWS ---------- */
 var V={};
@@ -286,12 +301,12 @@ V.lab=function(){var t=TR[UI.tr],ok=UI.res==="ok",avail=UI.pool.filter(function(
  return '<h2>Трансформер</h2><p class="hint">Active сөйлемді Passive-ке айналдыр: сөздерді дұрыс ретпен таңда. Әр сөйлем үшін алғаш рет +5 ұпай.</p><div class="tabs">'+TR.map(function(x,i){return '<button class="'+(i===UI.tr?"on":"")+'" data-a="trs" data-p="'+i+'">'+(i+1)+(S.tr.indexOf(i)>=0?" ✓":"")+'</button>'}).join("")+'</div><div class="card"><p class="hint">Active</p><p style="font-size:22px"><b>'+esc(t.a)+'</b></p><p class="hint">Passive (өзің құрастыр)</p><div class="slot">'+UI.sel.map(function(w,i){return '<button class="'+cls(w)+'" data-a="unpk" data-p="'+i+'" '+(ok?"disabled":"")+'>'+esc(w)+'</button>'}).join("")+(UI.sel.length?'<b style="font-size:22px">.</b>':'<span class="hint">Төмендегі сөздерді басыңыз…</span>')+'</div><p class="hint">Сөздер (артық сөздер де бар):</p><div>'+avail.map(function(w){return '<button class="pc" data-a="pk" data-p="'+esc(w)+'">'+esc(w)+'</button>'}).join("")+'</div>'+(UI.res==="no"?'<div class="fb no">✗ Қате. Сөздердің таңдауы немесе реті дұрыс емес. «Кеңес» батырмасын бас.</div>':"")+(ok?'<div class="fb ok">✓ Дұрыс! Passive сөйлем құрастырылды.</div>':"")+(UI.hint?'<div class="fb" style="background:#eef3ff">'+t.p.map(function(w){return w[2]}).join(" → ")+'</div>':"")+'<p><button class="btn" data-a="cx" '+(ok||!UI.sel.length?"disabled":"")+'>Тексеру</button> <button class="btn alt" data-a="clr">Тазалау</button> <button class="btn alt" data-a="hint">Кеңес</button> '+(ok&&UI.tr<TR.length-1?'<button class="btn" data-a="trs" data-p="'+(UI.tr+1)+'">Келесі сөйлем</button>':"")+'</p><p class="hint">Шешілген: '+S.tr.length+' / 7</p></div>'};
 V.practice=function(){if(UI.Q)return quiz();
  if(S.read.length<3)return '<h2>Тесттер</h2><div class="card" style="text-align:center"><div class="big">🔒</div><h3>Тесттер әлі жабық</h3><p style="margin:8px auto">Тесттер ашылуы үшін теорияның барлық 3 сабағын оқып, әр сабақта «Оқыдым» батырмасын басу керек. Қазір оқылған: <b>'+S.read.length+' / 3</b>.</p><button class="btn" data-a="go" data-p="theory">Теорияға өту</button></div>';
- return '<h2>Тесттер</h2><p class="hint">Әр тестте 15 сұрақ. Әр дұрыс жауап үшін алғашқы рет +10 ұпай, тестті алғаш аяқтағанда +20.</p><div class="grid">'+Object.keys(QZ).map(function(k){var g=QZ[k],d=S.done[k];return '<button class="card qc" data-a="start" data-p="'+k+'"><em>'+g.ic+'</em><span><b>'+g.n+'</b><br><span class="hint">'+g.d+' · '+items(k).length+' сұрақ</span><br>'+(d!==undefined?'<span style="color:var(--ok)">Үздік нәтиже: '+d+'%</span>':'<span class="hint">Әлі өтілмеген</span>')+'</span></button>'}).join("")+'</div>'};
+ return '<h2>Тесттер</h2><p class="hint">Әр тестте 15 сұрақ. Әр дұрыс жауап үшін алғашқы рет +10 ұпай, тестті алғаш аяқтағанда +20.</p><div class="warn">⚠️ Тест кезінде басқа терезеге немесе қосымшаға өтсең, тест жабылып, нәтижең жойылады.</div><div class="grid">'+Object.keys(QZ).map(function(k){var g=QZ[k],d=S.done[k];return '<button class="card qc" data-a="start" data-p="'+k+'"><em>'+g.ic+'</em><span><b>'+g.n+'</b><br><span class="hint">'+g.d+' · '+items(k).length+' сұрақ</span><br>'+(S.viol.some(function(v){return v.k===k})&&d===0?'<span class="vio">Нәтиже жойылды (ереже бұзылды)</span>':d!==undefined?'<span style="color:var(--ok)">Үздік нәтиже: '+d+'%</span>':'<span class="hint">Әлі өтілмеген</span>')+'</span></button>'}).join("")+'</div>'};
 V.profile=function(){var code="";try{code=S.id?btoa(unescape(encodeURIComponent(JSON.stringify(S)))):""}catch(e){}
  return '<h2>Профиль және жетістіктер</h2><div class="card"><p><b>'+esc(S.name||"Қонақ")+'</b> · '+esc(S.grp)+'</p><p>Деңгейің: <b>'+lvlTitle()+'</b> · Ұпай: <b>'+S.pts+'</b> · Прогресс: <b>'+progress()+'%</b></p><div class="bar"><i style="width:'+progress()+'%"></i></div></div><div class="grid">'+BD.map(function(b,i){var u=S.bd.indexOf(i)>=0;return '<div class="badge '+(u?"":"lock")+'"><em>'+b[0]+'</em><b>'+b[1]+'</b><div class="hint">'+b[2]+'</div></div>'}).join("")+'</div>'+(SYNC?"":'<div class="card"><h3 style="margin-top:0">Нәтижені мұғалімге жіберу</h3><p class="hint">Мұғалім басқа құрылғыда болса, кодты көшіріп, мұғалімге жіберіңіз.</p><textarea id="cd" rows="3" readonly>'+code+'</textarea><p><button class="btn sm" data-a="code">Кодты көшіру</button></p></div>')};
 V.teacher=function(){if(!TEACHER)return '<div class="card"><p>Бұл бөлім тек мұғалімге арналған.</p><button class="btn" data-a="tl">Мұғалім кіруі</button></div>';
  var L=Object.keys(R).map(function(k){return Object.assign(def(),R[k])}).sort(function(a,b){return b.pts-a.pts});
- return '<h2>Мұғалім панелі</h2><p class="hint">'+(SYNC?"Барлық тіркелген оқушылар: ":"Бұл құрылғыда тіркелген оқушылар (онлайн-синхрондау қосылмаған): ")+L.length+'. Ұпай бойынша сұрыпталған.</p><div class="card tw"><table><tr><th>#</th><th>Аты-жөні</th><th>Топ</th><th>Ұпай</th><th>Прогресс</th><th>Теория</th><th>Тест 1</th><th>Тест 2</th><th>Тест 3</th><th>Тест 4</th><th>Соңғы кіру</th><th></th></tr>'+(L.length?L.map(function(s,i){return '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.name)+'</b></td><td>'+esc(s.grp)+'</td><td><b>'+s.pts+'</b></td><td>'+progress(s)+'%</td><td>'+s.read.length+'/3</td>'+["a","b","c","d"].map(function(k){return '<td>'+(s.done[k]!==undefined?s.done[k]+'%':"—")+'</td>'}).join("")+'<td>'+(s.upd?new Date(s.upd).toLocaleString("kk-KZ"):"")+'</td><td><button class="btn alt sm" data-a="tdel" data-p="'+esc(s.id)+'" aria-label="Өшіру">🗑</button></td></tr>'}).join(""):'<tr><td colspan="12" class="hint">Әлі оқушы жоқ.</td></tr>')+'</table></div><p>'+(SYNC?'<button class="btn" data-a="pull">Жаңарту</button> ':"")+'<button class="btn" data-a="csv">CSV жүктеу</button> <button class="btn alt" data-a="tout">Мұғалім режимінен шығу</button></p><div class="card"><h3 style="margin-top:0">Оқушының нәтиже кодын қосу</h3><p class="hint">Басқа құрылғыдағы оқушы профилінен код жібереді. Кодты осында қойыңыз.</p><textarea id="ic" rows="3"></textarea><p><button class="btn sm" data-a="imp">Қосу</button></p></div>'};
+ return '<h2>Мұғалім панелі</h2><p class="hint">'+(SYNC?"Барлық тіркелген оқушылар: ":"Бұл құрылғыда тіркелген оқушылар (онлайн-синхрондау қосылмаған): ")+L.length+'. Ұпай бойынша сұрыпталған.</p><div class="card tw"><table><tr><th>#</th><th>Аты-жөні</th><th>Топ</th><th>Ұпай</th><th>Прогресс</th><th>Теория</th><th>Тест 1</th><th>Тест 2</th><th>Тест 3</th><th>Тест 4</th><th>Бұзушылық</th><th>Соңғы кіру</th><th></th></tr>'+(L.length?L.map(function(s,i){return '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.name)+'</b></td><td>'+esc(s.grp)+'</td><td><b>'+s.pts+'</b></td><td>'+progress(s)+'%</td><td>'+s.read.length+'/3</td>'+["a","b","c","d"].map(function(k){return '<td>'+(s.done[k]!==undefined?s.done[k]+'%':"—")+'</td>'}).join("")+'<td>'+(s.viol.length?'<span class="vio">⚠ '+s.viol.length+'</span>':"—")+'</td><td>'+(s.upd?new Date(s.upd).toLocaleString("kk-KZ"):"")+'</td><td><button class="btn alt sm" data-a="tdel" data-p="'+esc(s.id)+'" aria-label="Өшіру">🗑</button></td></tr>'}).join(""):'<tr><td colspan="13" class="hint">Әлі оқушы жоқ.</td></tr>')+'</table></div><p>'+(SYNC?'<button class="btn" data-a="pull">Жаңарту</button> ':"")+'<button class="btn" data-a="csv">CSV жүктеу</button> <button class="btn alt" data-a="tout">Мұғалім режимінен шығу</button></p><div class="card"><h3 style="margin-top:0">Оқушының нәтиже кодын қосу</h3><p class="hint">Басқа құрылғыдағы оқушы профилінен код жібереді. Кодты осында қойыңыз.</p><textarea id="ic" rows="3"></textarea><p><button class="btn sm" data-a="imp">Қосу</button></p></div>'};
 function quiz(){var Q=UI.Q;
  if(Q.i>=Q.q.length){var pc=Math.round(Q.sc/Q.q.length*100);
   return '<div class="card" style="text-align:center"><div class="big">'+(pc>=80?"🎉":pc>=50?"👍":"💪")+'</div><h2>'+pc+'%</h2><p style="margin:auto">'+Q.sc+' / '+Q.q.length+' дұрыс жауап. '+(pc>=80?"Керемет нәтиже!":pc>=50?"Жақсы, тағы бір рет көріп шық.":"Теорияны қайталап, қайта көр.")+'</p><p><button class="btn" data-a="start" data-p="'+Q.id+'">Қайта өту</button> <button class="btn alt" data-a="quit">Тесттер тізімі</button></p></div>'}
@@ -299,13 +314,13 @@ function quiz(){var Q=UI.Q;
  if(g.t==="gap"){h+='<input type="text" id="gp" autocomplete="off" placeholder="Жауабыңды жаз" '+(Q.lock?"disabled":"")+' value="'+esc(Q.val||"")+'">'+(Q.lock?"":'<p><button class="btn" data-a="chk">Тексеру</button></p>')}
  else{h+='<div class="opts">'+Q.opts.map(function(o,i){var c="";if(Q.lock){if(o===q[3])c="ok";else if(i===Q.pick)c="no"}return '<button class="opt '+c+'" data-a="pick" data-p="'+i+'" '+(Q.lock?"disabled":"")+'>'+esc(o)+'</button>'}).join("")+'</div>'}
  if(Q.lock){var e=g.t==="gap"?q[3]:q[4];h+='<div class="fb '+(Q.good?"ok":"no")+'">'+(Q.good?"✓ Дұрыс! ":"✗ Қате. Дұрыс жауап: "+(g.t==="gap"?q[2][0]:q[3])+". ")+esc(e)+'</div><button class="btn" data-a="next">'+(Q.i+1<Q.q.length?"Келесі сұрақ":"Нәтижені көру")+'</button>'}
- return h+'</div><button class="btn alt sm" data-a="quit">Шығу</button>'}
+ return h+'<p class="hint" style="margin-top:12px">⚠️ Басқа терезеге өтпе — тест жабылып, нәтиже жойылады.</p></div><button class="btn alt sm" data-a="quit">Шығу</button>'}
 
 function render(){var a=$("#app");a.innerHTML=V[UI.v]();hud();
  var vb=$("#vb");if(vb)VB.forEach(function(v){var b=document.createElement("button");b.textContent=v[0];b.dataset.s="0";b.onclick=function(){var s=(+b.dataset.s+1)%3;b.dataset.s=s;b.textContent=v[s];b.classList.toggle("f",s>0)};vb.appendChild(b)})}
-function go(v){UI.v=v;if(v!=="practice")UI.Q=null;$("#nav").classList.remove("open");render();window.scrollTo(0,0)}
+function go(v){UI.v=v;if(v!=="practice"){if(UI.Q)endAct();UI.Q=null}$("#nav").classList.remove("open");render();window.scrollTo(0,0)}
 function setQ(){var Q=UI.Q,q=Q.q[Q.i];Q.lock=false;Q.val="";Q.pick=-1;Q.opts=QZ[Q.id].t==="mc"?shuf(q[2]):q[2]}
-function answer(good,qid){var Q=UI.Q;Q.lock=true;Q.good=good;if(good){Q.sc++;if(!S.ans[qid]){S.ans[qid]=1;award(10)}else save()}hud();render()}
+function answer(good,qid){var Q=UI.Q;Q.lock=true;Q.good=good;if(good){Q.sc++;if(!S.ans[qid]){S.ans[qid]=1;if(S.act)S.act.a.push(qid);award(10)}else save()}hud();render()}
 
 /* ---------- EVENTS ---------- */
 document.addEventListener("click",function(e){var el=e.target.closest("[data-a]");if(!el)return;var a=el.dataset.a,p=el.dataset.p,Q=UI.Q;
@@ -319,12 +334,13 @@ document.addEventListener("click",function(e){var el=e.target.closest("[data-a]"
  else if(a==="clr"){UI.sel=[];UI.res="";render()}
  else if(a==="hint"){UI.hint=!UI.hint;render()}
  else if(a==="cx"){var tt=TR[UI.tr],ex=tt.p.map(function(w){return w[0]}).join("|");if(UI.sel.join("|")===ex){UI.res="ok";if(S.tr.indexOf(UI.tr)<0){S.tr.push(UI.tr);award(5);toast("+5 ұпай")}}else UI.res="no";render()}
- else if(a==="start"){if(S.read.length<3){toast("Алдымен теорияны толық оқы");return go("theory")}var qs=shuf(items(p));UI.Q={id:p,q:qs,i:0,sc:0};setQ();render();window.scrollTo(0,0)}
+ else if(a==="start"){if(S.read.length<3){toast("Алдымен теорияны толық оқы");return go("theory")}showM(RULES+'<button class="btn" data-a="begin" data-p="'+p+'">Түсіндім, бастау</button> <button class="btn alt sm" data-a="mclose">Болдырмау</button>')}
+ else if(a==="begin"){closeM();var qs=shuf(items(p));UI.v="practice";UI.Q={id:p,q:qs,i:0,sc:0};S.act={id:p,p0:S.pts,a:[]};save();setQ();render();window.scrollTo(0,0)}
  else if(a==="pick"&&Q&&!Q.lock){Q.pick=+p;var q=Q.q[Q.i];answer(Q.opts[+p]===q[3],Q.id+q[1])}
  else if(a==="chk"&&Q&&!Q.lock){Q.val=$("#gp").value;if(!norm(Q.val))return toast("Алдымен жауап жазыңыз");var q2=Q.q[Q.i];answer(q2[2].some(function(x){return norm(x)===norm(Q.val)}),Q.id+q2[1])}
- else if(a==="next"){Q.i++;if(Q.i>=Q.q.length){var pc=Math.round(Q.sc/Q.q.length*100);if(S.done[Q.id]===undefined)award(20);if(S.done[Q.id]===undefined||pc>S.done[Q.id])S.done[Q.id]=pc;check()}else setQ();render()}
- else if(a==="quit"){UI.Q=null;render()}
- else if(a==="logout"){TEACHER=false;UI.v="home";UI.Q=null;S=def();hud();render();showReg()}
+ else if(a==="next"){Q.i++;if(Q.i>=Q.q.length){var pc=Math.round(Q.sc/Q.q.length*100);if(S.done[Q.id]===undefined)award(20);if(S.done[Q.id]===undefined||pc>S.done[Q.id])S.done[Q.id]=pc;S.act=null;check()}else setQ();render()}
+ else if(a==="quit"){endAct();UI.Q=null;render()}
+ else if(a==="logout"){endAct();TEACHER=false;UI.v="home";UI.Q=null;S=def();hud();render();showReg()}
  else if(a==="tl"){if(TEACHER)go("teacher");else showTeacher()}
  else if(a==="reg"){doReg()}
  else if(a==="tpass"){if(hs($("#tp").value)===TP){TEACHER=true;TPW=$("#tp").value;closeM();go("teacher");pull()}else{$("#te").textContent="Құпиясөз қате"}}
